@@ -1,0 +1,308 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Game {
+  id            String                  @id @default(uuid())
+  name          String
+  slug          String                  @unique
+  releaseDate   DateTime?
+  developerName String?
+  publisherName String?
+  genres        String[]
+  tags          String[]
+  description   String?
+  websiteUrl    String?
+  coverImageUrl String?
+  rawMetadata   Json?
+  requirements  GameRequirement[]
+  benchmarks    GameGpuBenchmark[]
+  compatibility CompatibilitySnapshot[]
+  createdAt     DateTime                @default(now())
+  updatedAt     DateTime                @updatedAt
+
+  @@index([name])
+  @@index([updatedAt])
+}
+
+model Gpu {
+  id               String                  @id @default(uuid())
+  name             String
+  slug             String                  @unique
+  manufacturer     String?
+  architecture     String?
+  vramGB           Int?
+  baseClockMHz     Int?
+  boostClockMHz    Int?
+  tdpWatts         Int?
+  dxSupport        String?
+  vulkan           String?
+  cuda             String?
+  shaderModel      String?
+  memoryType       String?
+  memoryBusBits    Int?
+  bandwidthGbps    Float?
+  releaseYear      Int?
+  performanceRank  Int?
+  performanceScore Float?
+  rawMetadata      Json?
+  lastScrapedAt    DateTime?
+  requirements     GameRequirement[]
+  benchmarks       GameGpuBenchmark[]
+  compatibility    CompatibilitySnapshot[]
+  createdAt        DateTime                @default(now())
+  updatedAt        DateTime                @updatedAt
+
+  @@index([name])
+  @@index([manufacturer])
+  @@index([performanceRank])
+  @@index([updatedAt])
+  @@map("GPU")
+}
+
+model Cpu {
+  id               String                  @id @default(uuid())
+  name             String
+  slug             String                  @unique
+  manufacturer     String?
+  architecture     String?
+  cores            Int?
+  threads          Int?
+  baseClockGHz     Float?
+  boostClockGHz    Float?
+  gamingScore      Float?
+  desktopScore     Float?
+  performanceRank  Int?
+  performanceScore Float?
+  releaseYear      Int?
+  rawMetadata      Json?
+  lastScrapedAt    DateTime?
+  requirements     GameRequirement[]
+  benchmarks       GameGpuBenchmark[]
+  compatibility    CompatibilitySnapshot[]
+  createdAt        DateTime                @default(now())
+  updatedAt        DateTime                @updatedAt
+
+  @@index([name])
+  @@index([manufacturer])
+  @@index([performanceRank])
+  @@index([updatedAt])
+  @@map("CPU")
+}
+
+model GameRequirement {
+  id         String           @id @default(uuid())
+  game       Game             @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  gameId     String
+  source     BenchmarkSource? @relation(fields: [sourceId], references: [id], onDelete: SetNull)
+  sourceId   String?
+  tier       RequirementTier
+  cpu        Cpu?             @relation(fields: [cpuId], references: [id], onDelete: SetNull)
+  cpuId      String?
+  gpu        Gpu?             @relation(fields: [gpuId], references: [id], onDelete: SetNull)
+  gpuId      String?
+  rawCpuName String
+  rawGpuName String
+  ramGB      Int?
+  vramGB     Int?
+  storageGB  Int?
+  os         String?
+  notes      String?
+  rawPayload Json?
+  capturedAt DateTime?
+  createdAt  DateTime         @default(now())
+  updatedAt  DateTime         @updatedAt
+
+  @@index([gameId, tier])
+  @@index([cpuId])
+  @@index([gpuId])
+  @@index([sourceId, capturedAt])
+}
+
+model BenchmarkSource {
+  id                String              @id @default(uuid())
+  name              String
+  slug              String              @unique
+  type              BenchmarkSourceType
+  baseUrl           String?
+  reliabilityWeight Float               @default(1)
+  notes             String?
+  requirements      GameRequirement[]
+  runs              BenchmarkRun[]
+  scrapeJobs        ScrapeJob[]
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+
+  @@index([name])
+  @@index([type])
+}
+
+model BenchmarkRun {
+  id           String             @id @default(uuid())
+  source       BenchmarkSource    @relation(fields: [sourceId], references: [id], onDelete: Restrict)
+  sourceId     String
+  scrapeJob    ScrapeJob?         @relation(fields: [scrapeJobId], references: [id], onDelete: SetNull)
+  scrapeJobId  String?
+  sourceRunKey String?
+  capturedAt   DateTime
+  notes        String?
+  rawPayload   Json?
+  benchmarks   GameGpuBenchmark[]
+  createdAt    DateTime           @default(now())
+
+  @@unique([sourceId, sourceRunKey])
+  @@index([sourceId, capturedAt])
+  @@index([scrapeJobId])
+  @@index([createdAt])
+}
+
+model GameGpuBenchmark {
+  id                    String                  @id @default(uuid())
+  game                  Game                    @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  gameId                String
+  gpu                   Gpu                     @relation(fields: [gpuId], references: [id], onDelete: Restrict)
+  gpuId                 String
+  cpu                   Cpu?                    @relation(fields: [cpuId], references: [id], onDelete: SetNull)
+  cpuId                 String?
+  benchmarkRun          BenchmarkRun?           @relation(fields: [benchmarkRunId], references: [id], onDelete: SetNull)
+  benchmarkRunId        String?
+  submitterType         BenchmarkSubmitterType  @default(SCRAPED)
+  submittedBy           String?
+  resolution            String
+  graphicsPreset        String
+  averageFps            Float
+  minimumFps            Float?
+  onePercentLowFps      Float?
+  driverVersion         String?
+  operatingSystem       String?
+  notes                 String?
+  rawPayload            Json?
+  capturedAt            DateTime?
+  createdAt             DateTime                @default(now())
+  updatedAt             DateTime                @updatedAt
+  compatibilitySnapshots CompatibilitySnapshot[]
+
+  @@index([gameId, gpuId])
+  @@index([gameId, resolution, graphicsPreset])
+  @@index([gpuId, createdAt])
+  @@index([cpuId])
+  @@index([benchmarkRunId])
+  @@index([submitterType, createdAt])
+}
+
+model CompatibilitySnapshot {
+  id                       String               @id @default(uuid())
+  game                     Game                 @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  gameId                   String
+  gpu                      Gpu                  @relation(fields: [gpuId], references: [id], onDelete: Restrict)
+  gpuId                    String
+  cpu                      Cpu?                 @relation(fields: [cpuId], references: [id], onDelete: SetNull)
+  cpuId                    String?
+  generatedFromBenchmark   GameGpuBenchmark?    @relation(fields: [generatedFromBenchmarkId], references: [id], onDelete: SetNull)
+  generatedFromBenchmarkId String?
+  ramGB                    Int?
+  resolution               String?
+  graphicsPreset           String?
+  verdict                  CompatibilityVerdict
+  estimatedFps             Float?
+  bottleneck               String?
+  notes                    String?
+  inputSnapshot            Json?
+  createdAt                DateTime             @default(now())
+
+  @@index([gameId, gpuId, cpuId])
+  @@index([verdict])
+  @@index([createdAt])
+}
+
+model ScrapeJob {
+  id              String           @id @default(uuid())
+  source          BenchmarkSource? @relation(fields: [sourceId], references: [id], onDelete: SetNull)
+  sourceId        String?
+  kind            ScrapeJobKind
+  status          ScrapeJobStatus  @default(PENDING)
+  targetUrl       String?
+  startedAt       DateTime?
+  finishedAt      DateTime?
+  recordsFound    Int              @default(0)
+  recordsImported Int              @default(0)
+  recordsFailed   Int              @default(0)
+  errorMessage    String?
+  metadata        Json?
+  runs            BenchmarkRun[]
+  logs            ScrapeJobLog[]
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  @@index([sourceId, createdAt])
+  @@index([status, createdAt])
+  @@index([kind, createdAt])
+}
+
+model ScrapeJobLog {
+  id          String         @id @default(uuid())
+  scrapeJob   ScrapeJob      @relation(fields: [scrapeJobId], references: [id], onDelete: Cascade)
+  scrapeJobId String
+  level       ScrapeLogLevel
+  message     String
+  context     Json?
+  createdAt   DateTime       @default(now())
+
+  @@index([scrapeJobId, createdAt])
+  @@index([level, createdAt])
+}
+
+enum RequirementTier {
+  MINIMUM
+  RECOMMENDED
+}
+
+enum BenchmarkSourceType {
+  WEBSITE
+  API
+  USER
+  MANUAL
+}
+
+enum BenchmarkSubmitterType {
+  SCRAPED
+  USER
+  CURATED
+}
+
+enum CompatibilityVerdict {
+  UNPLAYABLE
+  BELOW_MINIMUM
+  MINIMUM
+  RECOMMENDED
+  EXCELLENT
+  UNKNOWN
+}
+
+enum ScrapeJobKind {
+  GPU_CATALOG
+  CPU_CATALOG
+  GAME_CATALOG
+  GAME_REQUIREMENTS
+  BENCHMARKS
+}
+
+enum ScrapeJobStatus {
+  PENDING
+  RUNNING
+  SUCCEEDED
+  FAILED
+  PARTIAL
+}
+
+enum ScrapeLogLevel {
+  DEBUG
+  INFO
+  WARN
+  ERROR
+}
